@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material 3 Expressive tonal palette — DARK (charcoal green, emerald #2FBF66) -->
+<resources>
+    <color name="ol_primary">#2FBF66</color>
+    <color name="ol_on_primary">#0A2414</color>
+    <color name="ol_primary_container">#1B5A33</color>
+    <color name="ol_on_primary_container">#C6F5D6</color>
+    <color name="ol_secondary_container">#47543F</color>
+    <color name="ol_on_secondary_container">#EFF4EA</color>
+    <color name="ol_surface">#161A14</color>
+    <color name="ol_surface_container">#2C3528</color>
+    <color name="ol_surface_container_high">#3C4637</color>
+    <color name="ol_on_surface">#EFF4EA</color>
+    <color name="ol_on_surface_variant">#BCC8B6</color>
+    <color name="ol_outline">#86927F</color>
+    <color name="ol_scrim">#99000000</color>
+    <color name="ol_wave_track">#47543F</color>
+
+    <color name="status_ok">#5FD98B</color>
+    <color name="status_warn">#FFB066</color>
+    <color name="status_error">#FFB4AB</color>
+</resources>

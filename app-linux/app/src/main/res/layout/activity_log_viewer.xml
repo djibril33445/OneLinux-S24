@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<dev.oneuiproject.oneui.layout.ToolbarLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/log_toolbar_layout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:expandable="false"
+    app:title="@string/logs_title">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/ol_surface"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Connected button group: one segment per log (single selection) -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/log_tabs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_card"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/log_content"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:fontFeatureSettings="tnum"
+                android:textColor="@color/ol_on_surface"
+                android:textIsSelectable="true"
+                android:textSize="11sp" />
+        </ScrollView>
+
+        <!-- Split button: [ Copy | v ] — the chevron opens Share / Reload -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_copy_log"
+                style="@style/Widget.Expressive.SplitMain"
+                android:layout_width="wrap_content"
+                android:layout_height="56dp"
+                android:background="@drawable/bg_split_start"
+                android:text="@string/logs_copy" />
+
+            <ImageButton
+                android:id="@+id/btn_copy_more"
+                style="@style/Widget.Expressive.IconSegment"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/bg_split_end"
+                android:contentDescription="@string/cd_more_actions"
+                android:src="@drawable/ic_chevron_down"
+                android:tint="@color/ol_on_primary" />
+        </LinearLayout>
+    </LinearLayout>
+
+</dev.oneuiproject.oneui.layout.ToolbarLayout>

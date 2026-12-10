@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: Apache-2.0
+# OneLinux S24: builds and publishes, on every v* tag (or manual run), to https://github.com/djibril33445/OneLinux-S24/releases
+#   - onelinux-s24-<tag>.apk                       app-linux (com.onelinux.s24)
+#   - oneos-s24-stage-<tag>.tar.gz                 runtime stage (scripts, device.env s24, RADV Xclipse, host/guest binaries)
+#   - oneos-s24-plasma-mobile-<tag>.ext4.gz        KDE Plasma Mobile rootfs image (Arch Linux ARM aarch64)
+# plus a .sha256 next to each file. The app picks them up through the GitHub Releases API (names contain "s24").
+name: OneLinux S24 Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create/update (e.g. v0.1.0-s24)'
+        required: true
+      skip_image:
+        description: 'Skip the rootfs image (build APK + stage only)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  NDK_VERSION: 28.2.13676358   # Android NDK r28c, same as linux/docker/Dockerfile
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests
+        working-directory: app-linux
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build APK (release signed if secrets exist, otherwise debug-signed)
+        working-directory: app-linux
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -e
+          mkdir -p ../dist
+          OUT="../dist/onelinux-s24-${TAG}.apk"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:KEYSTORE_PASS --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+            rm -f "$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::no signing secrets: publishing the debug-signed APK (installable, not for Play Store)"
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          fi
+          (cd ../dist && sha256sum "onelinux-s24-${TAG}.apk" > "onelinux-s24-${TAG}.apk.sha256")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: dist/*
+
+  runtime:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space (rootfs + ext4 image + gzip need ~25 GB)
+        run: |
+          sudo rm -rf /usr/local/lib/android/sdk/platforms /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-user-static binfmt-support e2fsprogs libarchive-tools gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            libc6-dev-arm64-cross make cmake meson ninja-build pkg-config python3 curl unzip xz-utils git
+          sudo update-binfmts --enable qemu-aarch64 || true
+
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Validate s24 profile and stage RADV Xclipse
+        run: |
+          sh linux/common/check-device.sh --device s24
+          sh linux/radv-xclipse/stage-radv.sh
+
+      - name: Build Plasma Mobile rootfs image + guest/host binaries for s24
+        run: |
+          if [ "${{ github.event.inputs.skip_image }}" = true ]; then
+            # rootfs only as build sysroot (no ext4/gzip image), then the binaries for s24
+            sh linux/distros/plasma-mobile/build-rootfs.sh --no-image
+            sh linux/distros/plasma-mobile/build-all.sh --device s24 --skip-rootfs
+          else
+            sh linux/distros/plasma-mobile/build-all.sh --device s24 --ext4 --gzip
+          fi
+
+      - name: Pack runtime stage bundle
+        run: |
+          mkdir -p dist
+          sh linux/common/pack-stage.sh --device s24 --distro plasma-mobile --output "dist/oneos-s24-stage-${TAG}.tar.gz"
+
+      - name: Collect rootfs image
+        if: ${{ github.event.inputs.skip_image != 'true' }}
+        run: |
+          cp out/plasma-mobile-rootfs.ext4.gz "dist/oneos-s24-plasma-mobile-${TAG}.ext4.gz"
+          (cd dist && sha256sum "oneos-s24-plasma-mobile-${TAG}.ext4.gz" > "oneos-s24-plasma-mobile-${TAG}.ext4.gz.sha256")
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime
+          path: dist/*
+          compression-level: 0
+
+  publish:
+    needs: [apk, runtime]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          ls -lh dist
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "OneLinux S24 $TAG" \
+              --notes "OneLinux S24 (Galaxy S24 SM-S921B, Exynos 2400): KDE Plasma Mobile + DeX, RADV Xclipse + Zink. Install the APK (com.onelinux.s24), then use *Browse GitHub Releases* to download the stage + image."
+          fi
