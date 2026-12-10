@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "kind": "linux-vulkan-icd",
+  "name": "RADV Xclipse glibc (Mesa 27.0.0-devel-1fb017b)",
+  "driverVersion": "Vulkan 1.4.368",
+  "libc": "glibc",
+  "minGlibc": "2.29"
+}

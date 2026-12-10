@@ -713,7 +713,20 @@ static void write_small_file(const char *path, const char *val) {
     rename(tmp, path);
 }
 
-static const char *kBlDir = "/sys/class/backlight/panel0-backlight";
+// Backlight node differs per SoC (Qualcomm: panel0-backlight, Exynos: panel / panel0-backlight): probe once.
+static const char *bl_dir(void) {
+    static const char *dir = NULL;
+    static const char *cands[] = {"/sys/class/backlight/panel0-backlight", "/sys/class/backlight/panel",
+                                  "/sys/class/backlight/panel0", NULL};
+    if (!dir) {
+        for (int i = 0; cands[i]; i++) {
+            if (access(cands[i], F_OK) == 0) { dir = cands[i]; break; }
+        }
+        if (!dir) dir = cands[0];
+    }
+    return dir;
+}
+#define kBlDir bl_dir()
 static const char *kAbCfg = "/home/x400/.config/oneos-autobrightness";
 static int g_saved_user_bl = 0;
 

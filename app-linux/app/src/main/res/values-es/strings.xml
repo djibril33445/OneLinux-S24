@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OneOS Linux</string>
+    <string name="app_name">OneLinux S24</string>
     <string name="subtitle_checking">Verificando estado de Linux…</string>
     <string name="btn_launch_linux">Iniciar Linux</string>
     <string name="btn_launching">Iniciando Linux…</string>
@@ -51,6 +51,7 @@
     <string name="de_cosmic">System76 COSMIC</string>
 
     <string name="gpu_auto">Automático (según perfil del dispositivo)</string>
+    <string name="gpu_radv">RADV Xclipse (Exynos 2400 / Xclipse 940)</string>
     <string name="gpu_turnip">Turnip KGSL (Qualcomm Adreno)</string>
     <string name="gpu_hybris">libhybris (Mali / Adreno)</string>
     <string name="gpu_zink">Venus / Zink</string>
@@ -138,7 +139,7 @@
     <string name="dialog_import_error_title">Error al importar imagen</string>
 
     <string name="dialog_download_title">Descargar imagen Linux</string>
-    <string name="choice_github_releases">Buscar en GitHub Releases (crisazas/OneOS)</string>
+    <string name="choice_github_releases">Buscar en GitHub Releases (djibril33445/OneLinux-S24)</string>
     <string name="choice_direct_url">Ingresar URL HTTPS directa (.ext4 / .erofs / .gz)</string>
 
     <string name="status_fetching_releases">Consultando GitHub Releases…</string>

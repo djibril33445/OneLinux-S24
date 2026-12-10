@@ -152,3 +152,8 @@ repository; `switcher/patches/host_installd.txt` and the probe fixtures under
 `app-android/core/model/src/test/resources/` list interface facts (method
 names, transaction codes, build properties) read from phones for
 interoperability.
+
+## OneLinux S24 additions
+
+- Fork base: `crisazas/OneOS` (branch `linux`), Apache-2.0.
+- RADV Xclipse glibc Vulkan driver (`third_party/radv-xclipse`): `JimVulkan/radv-xclipse`, Mesa 27.0.0-devel (MIT), see `third_party/radv-xclipse/NOTICE.txt`.

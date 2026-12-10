@@ -1,14 +1,14 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # OneOS Linux: builds a self-contained, reproducible stage tarball (.tar.gz) matching
-# `linux/common/deploy.sh --scripts-only` so `app-linux` (com.oneos.linux) can install
+# `linux/common/deploy.sh --scripts-only` so `app-linux` (com.onelinux.s24) can install
 # or update the complete runtime on-device with zero PC / zero ADB.
 #
 # Usage:
 #   sh linux/common/pack-stage.sh --device <id> --distro <distro> --output <file.tar.gz>
 set -eu
 
-DEVICE="${ONEOS_DEVICE:-s25}"
+DEVICE="${ONEOS_DEVICE:-s24}"
 DISTRO="plasma-mobile"
 OUTPUT=""
 while [ $# -gt 0 ]; do
@@ -138,6 +138,7 @@ for b in keys pend capture inputd wlhost oneos-privd oneos-privc; do
     [ -f "$BINS/$b" ] && cp -f "$BINS/$b" "$LSTAGE/$b" && chmod 755 "$LSTAGE/$b"
 done
 for l in x400_kwin_input.so x400_wlr_rgba.so drm_filter_virtual.so libv4l2_msm_vidc.so; do
+    [ "$l" = libv4l2_msm_vidc.so ] && [ "${VPU_BACKEND:-msm-vidc}" = none ] && continue
     [ -f "$BINS/$l" ] && cp -f "$BINS/$l" "$LSTAGE/$l" && chmod 644 "$LSTAGE/$l"
 done
 if [ -f "$HOST_OUT/x400-loopdio" ]; then
@@ -169,9 +170,18 @@ if [ "${GPU_BACKEND:-}" = turnip ] && [ -f "$ROOT/out/turnip/install/opt/turnip/
     chmod -R a+rX "$LSTAGE/turnip"
 fi
 
-# 6. Optional patched VPU FFmpeg (Qualcomm msm_vidc)
+# 5b. Native RADV Xclipse Vulkan driver (Samsung Exynos 2400 / Xclipse 940)
+if [ "${GPU_BACKEND:-}" = radv-xclipse ]; then
+    RADV_PFX="$ROOT/out/radv-xclipse/install/opt/radv-xclipse"
+    [ -f "$RADV_PFX/lib/libvulkan_radeon.so" ] || sh "$ROOT/linux/radv-xclipse/stage-radv.sh"
+    mkdir -p "$LSTAGE/radv-xclipse"
+    tar -C "$RADV_PFX" -cf - . | tar -C "$LSTAGE/radv-xclipse" -xf -
+    chmod -R a+rX "$LSTAGE/radv-xclipse"
+fi
+
+# 6. Optional patched VPU FFmpeg (Qualcomm msm_vidc; skipped when VPU_BACKEND=none)
 VPU_FFMPEG="$ROOT/out/$DISTRO/ffmpeg-v4l2/usr"
-if [ -d "$VPU_FFMPEG/lib" ] && ls "$VPU_FFMPEG/lib"/libavcodec.so.* >/dev/null 2>&1; then
+if [ "${VPU_BACKEND:-msm-vidc}" != none ] && [ -d "$VPU_FFMPEG/lib" ] && ls "$VPU_FFMPEG/lib"/libavcodec.so.* >/dev/null 2>&1; then
     mkdir -p "$LSTAGE/vpu-ffmpeg"
     tar -C "$VPU_FFMPEG" -cf - lib bin | tar -C "$LSTAGE/vpu-ffmpeg" -xf -
     chmod -R a+rX "$LSTAGE/vpu-ffmpeg"
@@ -212,10 +222,12 @@ for gn in audio camera input radio sensors shortcuts user; do
                 cp -f "$ROOT/out/bluetooth/bthci-pty" "$gt/"
             fi
             cp -f "$(find_host_bin oneos_bthci "$ROOT/out/bluetooth/oneos_bthci")" "$gt/"
-            if [ -f "$ROOT/linux/cellular/build.sh" ]; then
-                cp -f "$(find_host_bin oneos_ril "$ROOT/out/cellular/oneos_ril")" "$gt/"
+            if [ "${CELLULAR_BACKEND:-qcom-ril}" != none ]; then
+                if [ -f "$ROOT/linux/cellular/build.sh" ]; then
+                    cp -f "$(find_host_bin oneos_ril "$ROOT/out/cellular/oneos_ril")" "$gt/"
+                fi
+                [ -f "$BINS/oneos-mm" ] && cp -f "$BINS/oneos-mm" "$gt/"
             fi
-            [ -f "$BINS/oneos-mm" ] && cp -f "$BINS/oneos-mm" "$gt/"
             ;;
         sensors)
             [ -f "$BINS/x400-sensord" ] && cp -f "$BINS/x400-sensord" "$gt/"

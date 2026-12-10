@@ -96,8 +96,25 @@ static constexpr const char *kFpCbDesc   = "android.hardware.biometrics.fingerpr
 
 static constexpr const char *kTorchBright = "/sys/class/leds/led:torch_0/brightness";
 static constexpr const char *kTorchSwitch = "/sys/class/leds/led:switch_0/brightness";
-static constexpr const char *kPanelBright = "/sys/class/backlight/panel0-backlight/brightness";
-static constexpr const char *kPanelPower  = "/sys/class/backlight/panel0-backlight/bl_power";
+// Samsung flash fallback for Exynos devices (Galaxy S24 SM-S921B): /sys/class/camera/flash/rear_flash (0=off, 1=torch).
+static constexpr const char *kTorchSamsung = "/sys/class/camera/flash/rear_flash";
+
+// Backlight node differs per SoC/panel driver (Qualcomm: panel0-backlight, Exynos: panel or panel0-backlight):
+// probe once, fall back to the Qualcomm name so existing S25 behaviour is unchanged.
+static const std::string &panel_dir() {
+    static std::string dir;
+    if (dir.empty()) {
+        static const char *cands[] = {"/sys/class/backlight/panel0-backlight", "/sys/class/backlight/panel",
+                                      "/sys/class/backlight/panel0"};
+        for (const char *c : cands) {
+            if (access(c, F_OK) == 0) { dir = c; break; }
+        }
+        if (dir.empty()) dir = cands[0];
+    }
+    return dir;
+}
+#define kPanelBright ((panel_dir() + "/brightness").c_str())
+#define kPanelPower  ((panel_dir() + "/bl_power").c_str())
 
 using fn_checkService = AIBinder *(*)(const char *);
 using fn_markVintf    = void (*)(AIBinder *);
@@ -425,10 +442,13 @@ static bool set_torch(bool on, int level = 150) {
         bool ok1 = write_sysfs(kTorchBright, b);
         bool ok2 = write_sysfs(kTorchSwitch, "1");
         g_torch_on = ok1 && ok2;
+        // Exynos (Galaxy S24): no PM8550 led:torch_0/led:switch_0 nodes, use Samsung's rear_flash node instead.
+        if (!g_torch_on && access(kTorchSamsung, F_OK) == 0) g_torch_on = write_sysfs(kTorchSamsung, "1");
         return g_torch_on;
     } else {
         write_sysfs(kTorchSwitch, "0");
         write_sysfs(kTorchBright, "0");
+        if (access(kTorchSamsung, F_OK) == 0) write_sysfs(kTorchSamsung, "0");
         g_torch_on = false;
         return true;
     }

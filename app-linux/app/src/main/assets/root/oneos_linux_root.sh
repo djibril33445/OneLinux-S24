@@ -55,7 +55,7 @@ validate_user_env_line() {
         ONEOS_HZ|X400_HZ)
             case "$val" in 60|90|120) ;; *) die "invalid $key=$val" ;; esac ;;
         ONEOS_GPU|X400_GPU)
-            case "$val" in auto|turnip|hybris|zink|sw) ;; *) die "invalid $key=$val" ;; esac ;;
+            case "$val" in auto|radv|turnip|hybris|zink|sw) ;; *) die "invalid $key=$val" ;; esac ;;
         ONEOS_THERMAL_CAP|X400_THERMAL_CAP)
             case "$val" in 0|70|75|78|82|85) ;; *) die "invalid $key=$val" ;; esac ;;
         ONEOS_LOCKSCREEN)
@@ -165,7 +165,7 @@ case "$cmd" in
         want_sha=${4:-}
         [ -n "$src" ] && [ -f "$src" ] || die "source image missing"
         case "$src" in
-            /data/user/*/com.oneos.linux/*|/data/data/com.oneos.linux/*|/data/local/tmp/*|/storage/emulated/0/*|/sdcard/*) ;;
+            /data/user/*/com.onelinux.s24/*|/data/data/com.onelinux.s24/*|/data/local/tmp/*|/storage/emulated/0/*|/sdcard/*) ;;
             *) die "refusing image path outside allowed app/storage directories: $src" ;;
         esac
         case "$distro" in
@@ -185,7 +185,7 @@ case "$cmd" in
         mkdir -p "$STAGE" "$LSTAGE"
         # Use atomic O(1) rename when staging from our own app cache on /data (avoids a 10 GB double-copy!)
         case "$src" in
-            */com.oneos.linux/cache/images/*)
+            */com.onelinux.s24/cache/images/*)
                 mv -f "$src" "$STAGE/system.raw.new" 2>/dev/null || cp -f "$src" "$STAGE/system.raw.new" ;;
             *)
                 cp -f "$src" "$STAGE/system.raw.new" ;;
@@ -225,7 +225,7 @@ case "$cmd" in
         want_sha=${3:-}
         [ -n "$src" ] && [ -f "$src" ] || die "source stage archive missing"
         case "$src" in
-            /data/user/*/com.oneos.linux/*|/data/data/com.oneos.linux/*|/data/local/tmp/*|/storage/emulated/0/*|/sdcard/*) ;;
+            /data/user/*/com.onelinux.s24/*|/data/data/com.onelinux.s24/*|/data/local/tmp/*|/storage/emulated/0/*|/sdcard/*) ;;
             *) die "refusing stage archive outside allowed app/storage directories: $src" ;;
         esac
         is_mounted && die "a Linux session is currently mounted ($ROOTFS); return to One UI first"

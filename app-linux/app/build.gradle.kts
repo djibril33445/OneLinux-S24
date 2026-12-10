@@ -3,15 +3,15 @@ plugins {
 }
 
 android {
-    namespace = "com.oneos.linux"
+    namespace = "com.onelinux.s24"
     compileSdk { version = release(37) }
 
     defaultConfig {
-        applicationId = "com.oneos.linux"
+        applicationId = "com.onelinux.s24"
         minSdk = 31
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.0-s24"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

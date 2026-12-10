@@ -61,7 +61,7 @@ export XDG_CONFIG_DIRS="$UH/.local/state/omarchy/xdg-config:/etc/xdg"
 
 if [ "$GPU_USED" = sw ]; then
   export WLR_RENDERER=pixman QT_QUICK_BACKEND=software
-elif [ "$GPU_USED" = turnip ]; then
+elif [ "$GPU_USED" = turnip ] || [ "$GPU_USED" = radv ]; then
   export WLR_RENDERER=${ONEOS_WLR_RENDERER:-vulkan}
   export QSG_RHI_BACKEND=vulkan
   unset QT_QUICK_BACKEND LIBGL_ALWAYS_SOFTWARE
@@ -73,7 +73,7 @@ else
 fi
 if [ "${DISPLAY_BACKEND:-wlhost}" = drm ]; then
   export WLR_BACKENDS=drm,libinput
-  export WLR_DRM_DEVICES=${DISPLAY_DRM_DEV:-/dev/dri/card0}
+  export WLR_DRM_DEVICES=${KWIN_DRM_LIST:-${DISPLAY_DRM_DEV:-/dev/dri/card0}}
   export WLR_LIBINPUT_NO_DEVICES=1
 else
   export WLR_BACKENDS=wayland

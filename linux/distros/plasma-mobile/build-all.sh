@@ -1,18 +1,21 @@
 #!/bin/sh
-# OneOS Linux (KDE Plasma Mobile on Arch Linux ARM aarch64):
+# OneLinux S24 / OneOS Linux (KDE Plasma Mobile on Arch Linux ARM aarch64):
 # Single 100% reproducible entrypoint to build the entire Plasma Mobile stack from source:
 #   1. Arch Linux ARM + KDE Plasma Mobile rootfs & direct-RW ext4 image (out/plasma-mobile-rootfs.ext4)
 #   2. Guest aarch64 binaries (out/plasma-mobile/bins/: libv4l2_msm_vidc.so, x400-camsrc, bthci-pty,
 #      x400-pwbridge, x400-sensord, drm_filter_virtual.so, keys, pend, Vulkan layer, ...)
-#   3. Native Mesa Turnip KGSL Vulkan driver for Qualcomm Adreno (out/turnip/install/opt/turnip)
-#   4. Patched FFmpeg n9.1 with V4L2-M2M DRM_PRIME zero-copy + PTS + AV1 (out/plasma-mobile/ffmpeg-v4l2)
+#   3. GPU driver per device profile: RADV Xclipse (Exynos 2400, s24: out/radv-xclipse/install/opt/radv-xclipse)
+#      or native Mesa Turnip KGSL for Qualcomm Adreno (s25: out/turnip/install/opt/turnip)
+#   4. Patched FFmpeg n9.1 with V4L2-M2M DRM_PRIME zero-copy + PTS + AV1 (Qualcomm msm_vidc only; skipped when VPU_BACKEND=none)
 #   5. Android NDK host bridges (oneos_bthci, x400-camd, fakesvc, sensormgr, x400-audiod, x400-loopdio)
 #
 # Usage:
-#   sh linux/distros/plasma-mobile/build-all.sh [--skip-rootfs] [--rebuild-turnip] [--rebuild-ffmpeg] [--rebuild-libcamera] [--erofs|--ext4] [--gzip]
+#   sh linux/distros/plasma-mobile/build-all.sh [--device <s24|s25|x400>] [--radv-zip <file.zip>] [--skip-rootfs] [--rebuild-turnip] [--rebuild-ffmpeg] [--rebuild-libcamera] [--erofs|--ext4] [--gzip]
 set -eu
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 
+DEVICE="${ONEOS_DEVICE:-s24}"
+RADV_ZIP=""
 SKIP_ROOTFS=0
 REBUILD_TURNIP=0
 REBUILD_FFMPEG=0
@@ -21,6 +24,8 @@ IMG_OPT=""
 GZIP_OPT=""
 while [ $# -gt 0 ]; do
     case "$1" in
+        --device)            DEVICE=${2:-}; shift ;;
+        --radv-zip)          RADV_ZIP=${2:-}; shift ;;
         --skip-rootfs)       SKIP_ROOTFS=1 ;;
         --rebuild-turnip)    REBUILD_TURNIP=1 ;;
         --rebuild-ffmpeg)    REBUILD_FFMPEG=1 ;;
@@ -29,12 +34,19 @@ while [ $# -gt 0 ]; do
         --ext4)              IMG_OPT="--ext4" ;;
         --gzip)              GZIP_OPT="--gzip" ;;
         -h|--help)
-            echo "usage: $0 [--skip-rootfs] [--rebuild-turnip] [--rebuild-ffmpeg] [--rebuild-libcamera] [--erofs|--ext4] [--gzip]" >&2
+            echo "usage: $0 [--device <id>] [--radv-zip <zip>] [--skip-rootfs] [--rebuild-turnip] [--rebuild-ffmpeg] [--rebuild-libcamera] [--erofs|--ext4] [--gzip]" >&2
             exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
 done
+
+case "$DEVICE" in *[!A-Za-z0-9_-]*|'') echo "invalid device id: $DEVICE" >&2; exit 2 ;; esac
+[ -f "$ROOT/devices/$DEVICE/device.env" ] || { echo "missing device profile devices/$DEVICE/device.env" >&2; exit 2; }
+sh "$ROOT/linux/common/check-device.sh" "$ROOT/devices/$DEVICE/device.env"
+# shellcheck source=/dev/null
+. "$ROOT/devices/$DEVICE/device.env"
+echo "== Device profile: $DEVICE (GPU_BACKEND=$GPU_BACKEND, VPU_BACKEND=${VPU_BACKEND:-msm-vidc}, CELLULAR_BACKEND=${CELLULAR_BACKEND:-qcom-ril})"
 
 if [ "$SKIP_ROOTFS" = 0 ]; then
     echo "== [1/6] Building Plasma Mobile Arch Linux ARM rootfs + image"
@@ -47,14 +59,24 @@ fi
 echo "== [2/6] Building Plasma Mobile guest binaries (out/plasma-mobile/bins/ + BUILD.stamp)"
 sh "$ROOT/linux/common/build-guest-bins.sh" plasma-mobile
 
-if [ "$REBUILD_TURNIP" = 1 ] || [ ! -f "$ROOT/out/turnip/install/opt/turnip/lib/libvulkan_freedreno.so" ]; then
+RADV_SO="$ROOT/out/radv-xclipse/install/opt/radv-xclipse/lib/libvulkan_radeon.so"
+if [ "$GPU_BACKEND" = radv-xclipse ]; then
+    echo "== [3/6] Staging RADV Xclipse Vulkan driver (Exynos 2400 / Xclipse 940)"
+    if [ -n "$RADV_ZIP" ]; then
+        sh "$ROOT/linux/radv-xclipse/stage-radv.sh" --zip "$RADV_ZIP"
+    else
+        sh "$ROOT/linux/radv-xclipse/stage-radv.sh"
+    fi
+elif [ "$REBUILD_TURNIP" = 1 ] || [ ! -f "$ROOT/out/turnip/install/opt/turnip/lib/libvulkan_freedreno.so" ]; then
     echo "== [3/6] Building Mesa Turnip KGSL Vulkan driver"
     sh "$ROOT/linux/turnip/build-turnip.sh"
 else
     echo "== [3/6] Mesa Turnip KGSL already built (pass --rebuild-turnip to force)"
 fi
 
-if [ "$REBUILD_FFMPEG" = 1 ] || ! ls "$ROOT/out/plasma-mobile/ffmpeg-v4l2/usr/lib"/libavcodec.so.* >/dev/null 2>&1; then
+if [ "${VPU_BACKEND:-msm-vidc}" = none ]; then
+    echo "== [4/6] Skipping patched VPU FFmpeg (VPU_BACKEND=none: no Qualcomm msm_vidc on $DEVICE)"
+elif [ "$REBUILD_FFMPEG" = 1 ] || ! ls "$ROOT/out/plasma-mobile/ffmpeg-v4l2/usr/lib"/libavcodec.so.* >/dev/null 2>&1; then
     echo "== [4/6] Building patched VPU FFmpeg (V4L2-M2M DRM_PRIME + PTS + AV1)"
     bash "$ROOT/linux/vpu/build-ffmpeg-v4l2.sh" "$ROOT/out/plasma-mobile-rootfs"
 else
@@ -62,7 +84,12 @@ else
 fi
 
 echo "== [5/6] Building Android NDK host daemons & loopdio (out/host-bins/ + BUILD.stamp)"
-sh "$ROOT/linux/common/build-host-bins.sh"
+if [ "${CELLULAR_BACKEND:-qcom-ril}" = none ]; then
+    # no Qualcomm oneos_ril bridge on Exynos
+    sh "$ROOT/linux/common/build-host-bins.sh" audio camera bluetooth hw loopdio
+else
+    sh "$ROOT/linux/common/build-host-bins.sh"
+fi
 
 LIBCAM_SO=$(find "$ROOT/out/plasma-mobile/libcamera/usr/lib" -maxdepth 1 -type f -name 'libcamera.so.*' 2>/dev/null | head -n 1 || true)
 NEED_LIBCAM=0
@@ -97,10 +124,9 @@ sha256sum \
     "$ROOT/out/plasma-mobile/bins/x400-sensord" \
     "$ROOT/out/plasma-mobile/bins/x400-pwbridge" \
     "$ROOT/out/plasma-mobile/bins/drm_filter_virtual.so" \
-    "$ROOT/out/turnip/install/opt/turnip/lib/libvulkan_freedreno.so" \
+    "$([ "$GPU_BACKEND" = radv-xclipse ] && echo "$RADV_SO" || echo "$ROOT/out/turnip/install/opt/turnip/lib/libvulkan_freedreno.so")" \
     "$LIBCAM_SO" \
     "$ROOT/out/host-bins/oneos_bthci" \
-    "$ROOT/out/host-bins/oneos_ril" \
     "$ROOT/out/host-bins/oneos_hw" \
     "$ROOT/out/host-bins/x400-camd" \
     "$ROOT/out/host-bins/fakesvc" \
@@ -110,7 +136,7 @@ sha256sum \
     | tee "$ROOT/out/plasma-mobile-build.sha256"
 
 echo ""
-echo "Deploy to Galaxy S25 (in One UI, adb + root):"
-echo "  sh linux/common/deploy.sh --device s25 --distro plasma-mobile"
+echo "Deploy to $DEVICE (in One UI, adb + root):"
+echo "  sh linux/common/deploy.sh --device $DEVICE --distro plasma-mobile"
 echo "Start Plasma Mobile:"
 echo "  adb shell su -c 'ONEOS_RETURN_MODE=inplace sh /data/local/tmp/oneos/oneos_switch.sh'"

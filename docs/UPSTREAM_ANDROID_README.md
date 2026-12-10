@@ -28,7 +28,7 @@ WeWaffles, and builds its guest images with
 [MysticGSI](https://github.com/MysticGSI/mysticgsi). See [Credits](#credits).
 
 > [!NOTE]
-> **OneOS Linux (`crisazas/OneOS`, branch `linux`):** This fork builds a full multi-device GNU/Linux stack (`linux/`, `devices/`) — KDE Plasma Mobile + isolated DeX Plasma Desktop, Omarchy A, COSMIC, Debian, Ubuntu — with native GPU acceleration (Turnip KGSL on Snapdragon 8 Elite / `libhybris` on Mali), direct DRM/KMS or zero-copy SurfaceFlinger output, and a standalone One UI controller app (**[app-linux/](app-linux/README.md)**, `com.oneos.linux`).
+> **OneOS Linux (`djibril33445/OneLinux-S24`, branch `linux`):** This fork builds a full multi-device GNU/Linux stack (`linux/`, `devices/`) — KDE Plasma Mobile + isolated DeX Plasma Desktop, Omarchy A, COSMIC, Debian, Ubuntu — with native GPU acceleration (Turnip KGSL on Snapdragon 8 Elite / `libhybris` on Mali), direct DRM/KMS or zero-copy SurfaceFlinger output, and a standalone One UI controller app (**[app-linux/](app-linux/README.md)**, `com.onelinux.s24`).
 >
 > Quick links: **[docs/linux/README.md](docs/linux/README.md)** · **[devices/README.md](devices/README.md)** · **[app-linux/README.md](app-linux/README.md)** · **[SECURITY.md](SECURITY.md)**.
 >
@@ -260,7 +260,7 @@ and [root-provider compatibility limits](docs/guest-root-provider-compatibility.
 | --- | --- |
 | `linux/` | Distro-agnostic OneOS Linux runtime, modular session launchers (`linux/session/`), display/GPU/VPU stacks, hardware groups, rootfs builders, pinned Docker build env, and contract tests |
 | `devices/` | Declarative per-device hardware profiles (`s25`, `x400`) validated by `linux/common/check-device.sh` |
-| `app-linux/` | Standalone One UI (OneUIProject SESL) Android controller app (`com.oneos.linux`) for Linux images, `user.env` (`ONEOS_SHARE=ro/rw/0`), logs, and launching |
+| `app-linux/` | Standalone One UI (OneUIProject SESL) Android controller app (`com.onelinux.s24`) for Linux images, `user.env` (`ONEOS_SHARE=ro/rw/0`), logs, and launching |
 | `SECURITY.md` | Explicit threat model for the OneOS Linux stack |
 | `app-android/` | Upstream OneOS Android-guest app and OneOS Probe (Kotlin, One UI look through SESL), the in-guest Back to One UI app, and their tests |
 | `switcher/assets/` | The session scripts the switcher ships: switch, prepare, start, return, bridges |
@@ -274,7 +274,7 @@ and [root-provider compatibility limits](docs/guest-root-provider-compatibility.
 ### OneOS Linux stack & standalone controller app (`linux` branch)
 
 ```sh
-git clone -b linux https://github.com/crisazas/OneOS.git
+git clone -b linux https://github.com/djibril33445/OneLinux-S24.git
 cd OneOS
 
 # Validate device profiles & switcher/security contracts

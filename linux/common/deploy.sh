@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # OneOS Linux (multi-device, multi-distro): deploys OneOS + linux/common scripts + device profile + distro image/binaries.
 # Usage:
-#   sh linux/common/deploy.sh [--device <id>] [--distro] <ubuntu|debian|arch|omarchy|plasma-mobile> [--scripts-only] [--allow-unstamped] [--build-host]
+#   sh linux/common/deploy.sh [--device <id|auto>] [--distro] <ubuntu|debian|arch|omarchy|plasma-mobile> [--scripts-only] [--allow-unstamped] [--build-host]
+#   --device auto (default when ONEOS_DEVICE is unset and a phone is attached) maps ro.product.model to a profile (SM-S921B -> s24).
 # Examples:
+#   sh linux/common/deploy.sh --device s24 --distro plasma-mobile      # Galaxy S24 (Exynos 2400, RADV Xclipse + Zink)
 #   sh linux/common/deploy.sh --device s25 --distro plasma-mobile
 #   sh linux/common/deploy.sh --device x400 --distro omarchy --scripts-only
 set -eu
-DEVICE="${ONEOS_DEVICE:-x400}"
+DEVICE="${ONEOS_DEVICE:-auto}"
 DISTRO=""
 SCRIPTS_ONLY=0
 ALLOW_UNSTAMPED="${ONEOS_ALLOW_UNSTAMPED:-0}"
@@ -31,6 +33,14 @@ done
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 COM="$ROOT/linux/common"
+# shellcheck source=device-detect.sh
+. "$COM/device-detect.sh"
+if [ "$DEVICE" = auto ]; then
+    DEVICE=$(oneos_detect_device_adb)
+    [ -n "$DEVICE" ] || { echo "cannot auto-detect the device profile (no adb device or unknown model): pass --device <s24|s25|x400>" >&2; exit 2; }
+    echo "auto-detected device profile: $DEVICE"
+fi
+case "$DEVICE" in *[!A-Za-z0-9_-]*|'') echo "invalid device id: $DEVICE" >&2; exit 2 ;; esac
 DEVDIR="$ROOT/devices/$DEVICE"
 [ -f "$DEVDIR/device.env" ] || { echo "missing device profile: $DEVDIR/device.env" >&2; exit 2; }
 sh "$COM/check-device.sh" "$DEVDIR/device.env"
@@ -121,7 +131,7 @@ REQ_HOST=""
 if [ "${DISPLAY_BACKEND:-wlhost}" != drm ]; then
     REQ_HOST="$REQ_HOST $ROOT/out/display/x400-display.dex $ROOT/out/display/libx400display.so"
 fi
-if [ "${GPU_BACKEND:-venus}" != turnip ] && [ "${GPU_BACKEND:-venus}" != hybris ] && [ "${GPU_BACKEND:-venus}" != hybris-mali ] && [ "${GPU_BACKEND:-venus}" != hybris-adreno ]; then
+if [ "${GPU_BACKEND:-venus}" != turnip ] && [ "${GPU_BACKEND:-venus}" != radv-xclipse ] && [ "${GPU_BACKEND:-venus}" != hybris ] && [ "${GPU_BACKEND:-venus}" != hybris-mali ] && [ "${GPU_BACKEND:-venus}" != hybris-adreno ]; then
     REQ_HOST="$REQ_HOST $VT"
 fi
 for f in $REQ_HOST $REQ_BINS; do
@@ -238,6 +248,8 @@ adb_ push "$COM/guest_prepare.sh" "$COM/guest_start.sh" "$COM/persist-reset.sh" 
 [ -f "$ROOT/out/display/x400-display.dex" ] && adb_ push "$ROOT/out/display/x400-display.dex" "$INC/" >/dev/null
 [ -f "$ROOT/out/display/libx400display.so" ] && adb_ push "$ROOT/out/display/libx400display.so" "$INC/" >/dev/null
 for optb in capture inputd wlhost oneos-privd oneos-privc x400_wlr_rgba.so drm_filter_virtual.so libv4l2_msm_vidc.so; do
+    # Exynos profiles (VPU_BACKEND=none) never ship the Qualcomm msm_vidc V4L2 shim
+    [ "$optb" = libv4l2_msm_vidc.so ] && [ "${VPU_BACKEND:-msm-vidc}" = none ] && continue
     [ -f "$BINS/$optb" ] && adb_ push "$BINS/$optb" "$INC/$optb" >/dev/null
 done
 adb_ push "$TMPENV" "$INC/distro.env" >/dev/null
@@ -307,9 +319,23 @@ else
     su_ "rm -rf $LSTAGE/turnip"
 fi
 
+# Native RADV Xclipse Vulkan stack (Samsung Exynos 2400 / Xclipse 940): replaces Turnip KGSL on GPU_BACKEND=radv-xclipse profiles
+RADV_PFX="$ROOT/out/radv-xclipse/install/opt/radv-xclipse"
+if [ "${GPU_BACKEND:-}" = radv-xclipse ]; then
+    [ -f "$RADV_PFX/lib/libvulkan_radeon.so" ] || sh "$ROOT/linux/radv-xclipse/stage-radv.sh"
+    [ -f "$RADV_PFX/lib/libvulkan_radeon.so" ] || { echo "missing RADV Xclipse driver: run sh linux/radv-xclipse/stage-radv.sh" >&2; exit 1; }
+    tar -C "$RADV_PFX" -cf /tmp/linux-radv.tar .
+    adb_ push /tmp/linux-radv.tar /data/local/tmp/linux-radv.tar >/dev/null
+    rm -f /tmp/linux-radv.tar
+    su_ "rm -rf $LSTAGE/radv-xclipse && mkdir -p $LSTAGE/radv-xclipse && $DEV_TAR -C $LSTAGE/radv-xclipse -xf /data/local/tmp/linux-radv.tar && rm -f /data/local/tmp/linux-radv.tar && chown -R 0:0 $LSTAGE/radv-xclipse && chmod -R a+rX $LSTAGE/radv-xclipse"
+    echo "RADV Xclipse Vulkan stack staged ($DEVICE, $(sed -n 's/^api_version=//p' "$RADV_PFX/VERSION" 2>/dev/null))"
+else
+    su_ "rm -rf $LSTAGE/radv-xclipse"
+fi
+
 # Optional patched FFmpeg V4L2-M2M DRM_PRIME + AV1 libraries (Qualcomm msm_vidc hardware VPU)
 VPU_FFMPEG="$ROOT/out/$DISTRO/ffmpeg-v4l2/usr"
-if [ -d "$VPU_FFMPEG/lib" ] && ls "$VPU_FFMPEG/lib"/libavcodec.so.* >/dev/null 2>&1; then
+if [ "${VPU_BACKEND:-msm-vidc}" != none ] && [ -d "$VPU_FFMPEG/lib" ] && ls "$VPU_FFMPEG/lib"/libavcodec.so.* >/dev/null 2>&1; then
     tar -C "$VPU_FFMPEG" -cf /tmp/linux-vpu-ffmpeg.tar lib bin
     adb_ push /tmp/linux-vpu-ffmpeg.tar /data/local/tmp/linux-vpu-ffmpeg.tar >/dev/null
     rm -f /tmp/linux-vpu-ffmpeg.tar
@@ -332,7 +358,7 @@ else
 fi
 
 # Optional native libhybris stack (Arch / Omarchy on non-Turnip devices)
-if [ "${GPU_BACKEND:-}" != turnip ] && { [ "$DISTRO" = arch ] || [ "$DISTRO" = omarchy ]; } && [ -f "$ROOT/out/hybris/install/opt/hybris/lib/libEGL_libhybris.so.0" ]; then
+if [ "${GPU_BACKEND:-}" != turnip ] && [ "${GPU_BACKEND:-}" != radv-xclipse ] && { [ "$DISTRO" = arch ] || [ "$DISTRO" = omarchy ]; } && [ -f "$ROOT/out/hybris/install/opt/hybris/lib/libEGL_libhybris.so.0" ]; then
     tar -C "$ROOT/out/hybris/install/opt/hybris" --exclude='*.c' --exclude='*.sh' --exclude='gdb.cmd' --exclude='*.py' -cf /tmp/x400-hybris.tar .
     adb_ push /tmp/x400-hybris.tar /data/local/tmp/x400-hybris.tar >/dev/null
     rm -f /tmp/x400-hybris.tar
@@ -375,11 +401,14 @@ for gn in audio camera input radio sensors shortcuts user; do
             fi
             hb=$(find_host_bin oneos_bthci "$ROOT/out/bluetooth/oneos_bthci" "$ROOT/linux/bluetooth/oneos_bthci.cpp")
             cp -f "$hb" "$gt/"
-            if [ -f "$ROOT/linux/cellular/build.sh" ]; then
-                hb=$(find_host_bin oneos_ril "$ROOT/out/cellular/oneos_ril" "$ROOT/linux/cellular/oneos_ril.cpp")
-                cp -f "$hb" "$gt/"
+            # Qualcomm AIDL RIL bridge + ModemManager shim: never staged on Exynos (CELLULAR_BACKEND=none)
+            if [ "${CELLULAR_BACKEND:-qcom-ril}" != none ]; then
+                if [ -f "$ROOT/linux/cellular/build.sh" ]; then
+                    hb=$(find_host_bin oneos_ril "$ROOT/out/cellular/oneos_ril" "$ROOT/linux/cellular/oneos_ril.cpp")
+                    cp -f "$hb" "$gt/"
+                fi
+                [ -f "$BINS/oneos-mm" ] && cp -f "$BINS/oneos-mm" "$gt/"
             fi
-            [ -f "$BINS/oneos-mm" ] && cp -f "$BINS/oneos-mm" "$gt/"
             ;;
         sensors)
             [ -f "$BINS/x400-sensord" ] && cp -f "$BINS/x400-sensord" "$gt/"

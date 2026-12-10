@@ -132,6 +132,15 @@ KWINPY
       'pref("gfx.webrender.all", true);' > /usr/lib/firefox/defaults/pref/oneos-video.js
   fi
 
+  if [ "$GPU_USED" = radv ] && [ -w /usr/lib/firefox/defaults/pref ]; then
+    # RADV Xclipse + Zink: dma-buf WebRender, but no V4L2 hardware decode (no msm_vidc on the Exynos 2400)
+    printf '%s\n' \
+      'pref("media.hardware-video-decoding.enabled", false);' \
+      'pref("media.ffmpeg.vaapi.enabled", false);' \
+      'pref("widget.dmabuf.force-enabled", true);' \
+      'pref("gfx.webrender.all", true);' > /usr/lib/firefox/defaults/pref/oneos-video.js
+  fi
+
   # Expose Qualcomm hardware VPU (/dev/video32 decoder, /dev/video33 encoder) to desktop user
   for vd in /dev/video32 /dev/video33; do [ -e "$vd" ] && grant_guest_dev "$vd"; done
   echo "oneos-linux: Plasma Mobile shell" >> /tmp/gpu-choice.txt
@@ -177,7 +186,7 @@ UDEVR
     udevadm trigger --action=add --subsystem-match=drm --subsystem-match=input 2>/dev/null || true
     udevadm settle --timeout=3 2>/dev/null || true
   fi
-  export KWIN_DRM_DEVICES=${DISPLAY_DRM_DEV:-/dev/dri/card0}
+  export KWIN_DRM_DEVICES=${KWIN_DRM_LIST:-${DISPLAY_DRM_DEV:-/dev/dri/card0}}
   [ -e /tmp/x400-debug ] && export QT_LOGGING_RULES="kwin_wayland_drm.debug=true;kwin_core.warning=true"
   if [ -f /tmp/drm_filter_virtual.so ]; then
     SHIM="${SHIM:+$SHIM:}/tmp/drm_filter_virtual.so"
@@ -213,9 +222,10 @@ export WAYLAND_DISPLAY=wayland-x400 QT_QPA_PLATFORM=wayland
 export ONEOS_ROTATE=${ONEOS_ROTATE:-${X400_ROTATE:-${DISPLAY_AUTO_ROTATE:-1}}}
 export X400_ROTATE=$ONEOS_ROTATE
 
-# Enable Qualcomm msm_vidc hardware VPU (/dev/video32 decoder, /dev/video33 encoder)
+# Enable Qualcomm msm_vidc hardware VPU (/dev/video32 decoder, /dev/video33 encoder).
+# Skipped on profiles with VPU_BACKEND=none (Exynos 2400 / Galaxy S24: no msm_vidc, software decode only).
 VPU_SHIM=""
-if [ -c /dev/video32 ]; then
+if [ "${VPU_BACKEND:-msm-vidc}" != none ] && [ -c /dev/video32 ]; then
   for vd in /dev/video32 /dev/video33; do [ -e "$vd" ] && grant_guest_dev "$vd"; done
   if [ -f /tmp/libv4l2_msm_vidc.so ]; then
     if [ -w /usr/lib ] 2>/dev/null; then
@@ -252,7 +262,7 @@ if [ -f /usr/lib/qt6/plugins/multimedia/libgstreamermediaplugin.so ]; then
   fi
 fi
 
-KDE_EXPORT_VARS="WAYLAND_DISPLAY QT_QPA_PLATFORM GDK_BACKEND XDG_CURRENT_DESKTOP XDG_MENU_PREFIX KDE_FULL_SESSION KDE_SESSION_VERSION VK_DRIVER_FILES MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER TU_DEBUG QSG_RHI_BACKEND QT_QUICK_CONTROLS_STYLE QT_QUICK_CONTROLS_MOBILE QT_QPA_PLATFORMTHEME PLASMA_PLATFORM PLASMA_DEFAULT_SHELL XDG_DATA_DIRS XDG_CONFIG_DIRS QML_XHR_ALLOW_FILE_READ MOZ_ENABLE_WAYLAND MOZ_USE_XINPUT2 MOZ_DISABLE_RDD_SANDBOX QTWEBENGINE_DISABLE_SANDBOX ELECTRON_DISABLE_SANDBOX QT_MEDIA_BACKEND ${VPU_SHIM:+LD_PRELOAD}"
+KDE_EXPORT_VARS="VK_ICD_FILENAMES RADV_XCLIPSE_LOG MESA_VK_WSI_DEBUG WAYLAND_DISPLAY QT_QPA_PLATFORM GDK_BACKEND XDG_CURRENT_DESKTOP XDG_MENU_PREFIX KDE_FULL_SESSION KDE_SESSION_VERSION VK_DRIVER_FILES MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER TU_DEBUG QSG_RHI_BACKEND QT_QUICK_CONTROLS_STYLE QT_QUICK_CONTROLS_MOBILE QT_QPA_PLATFORMTHEME PLASMA_PLATFORM PLASMA_DEFAULT_SHELL XDG_DATA_DIRS XDG_CONFIG_DIRS QML_XHR_ALLOW_FILE_READ MOZ_ENABLE_WAYLAND MOZ_USE_XINPUT2 MOZ_DISABLE_RDD_SANDBOX QTWEBENGINE_DISABLE_SANDBOX ELECTRON_DISABLE_SANDBOX QT_MEDIA_BACKEND ${VPU_SHIM:+LD_PRELOAD}"
 if [ "$SD_USER" = 1 ]; then
   # shellcheck disable=SC2086
   as_user systemctl --user import-environment $KDE_EXPORT_VARS 2>/dev/null || true
@@ -361,7 +371,7 @@ if [ "$MOBILE" = 1 ]; then
       done
     ) &
   fi
-  if [ "$GPU_USED" != turnip ] && [ -n "$QDBUS" ]; then
+  if [ "$GPU_USED" != turnip ] && [ "$GPU_USED" != radv ] && [ -n "$QDBUS" ]; then
     ( n=0; while [ $n -lt 10 ]; do sleep 6; n=$((n + 1)); as_user "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect mobiletaskswitcher > /dev/null 2>&1; done ) &
   fi
 else

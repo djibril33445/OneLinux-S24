@@ -13,10 +13,15 @@ fuse3
 xdg-desktop-portal
 xdg-desktop-portal-kde
 
-# KDE Plasma Mobile + KWin 6 Wayland (DRM/KMS direct) + Stock Mesa (Zink)
+# KDE Plasma Mobile + KWin 6 Wayland (DRM/KMS direct) + Stock Mesa (Zink over RADV Xclipse / Turnip)
 mesa
 mesa-utils
 vulkan-icd-loader
+# Runtime deps of the glibc RADV Xclipse driver (libvulkan_radeon.so NEEDED: xcb/dri3/present/sync/randr/shm, X11-xcb, xshmfence, wayland-client, libstdc++)
+libxcb
+libx11
+libxshmfence
+gcc-libs
 vulkan-tools
 vulkan-headers
 wayland

@@ -1,10 +1,12 @@
-# OneOS Linux
+# OneLinux S24
+
+> Fork of `crisazas/OneOS` (branch `linux`) ported to the **Samsung Galaxy S24 (SM-S921B, Exynos 2400 / Xclipse 940)**: profile `devices/s24`, GPU **RADV Xclipse + Zink** (instead of Qualcomm Turnip KGSL), Android app **`com.onelinux.s24`**, releases from `djibril33445/OneLinux-S24`. Original work: see [CREDITS.md](CREDITS.md).
 
 <p align="center">
   <img alt="Status: Prerelease" src="https://img.shields.io/badge/status-prerelease-5B3FCB?style=flat-square&labelColor=2B3445">
   <img alt="Arch Linux ARM" src="https://img.shields.io/badge/Arch%20Linux%20ARM-aarch64-1793D1?style=flat-square&labelColor=2B3445">
   <img alt="KDE Plasma Mobile + DeX" src="https://img.shields.io/badge/KDE-Plasma%20Mobile%20%2B%20DeX-1D99F3?style=flat-square&labelColor=2B3445">
-  <img alt="GPU: Turnip KGSL / libhybris" src="https://img.shields.io/badge/GPU-Turnip%20KGSL%20%2F%20libhybris-10B981?style=flat-square&labelColor=2B3445">
+  <img alt="GPU: RADV Xclipse + Zink" src="https://img.shields.io/badge/GPU-RADV%20Xclipse%20%2B%20Zink-10B981?style=flat-square&labelColor=2B3445">
   <img alt="Root: KernelSU" src="https://img.shields.io/badge/root-KernelSU-1C5FD6?style=flat-square&labelColor=2B3445">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-64748B?style=flat-square&labelColor=2B3445">
 </p>
@@ -48,9 +50,9 @@ All features below are built reproducibly from source (`linux/distros/plasma-mob
 
 ## Standalone Controller App (`app-linux/`)
 
-OneOS Linux ships with a standalone One UI (OneUIProject SESL) Android controller app (`com.oneos.linux`) that coexists cleanly alongside upstream OneOS Android (`com.fahadali.oneos`):
+OneOS Linux ships with a standalone One UI (OneUIProject SESL) Android controller app (`com.onelinux.s24`) that coexists cleanly alongside upstream OneOS Android (`com.fahadali.oneos`):
 
-- **Image import & GitHub Releases:** Import local `.ext4` / `.erofs` / `.gz` images via Android SAF, or browse & download directly from `crisazas/OneOS` GitHub Releases with streaming decompression and `SHA-256` verification.
+- **Image import & GitHub Releases:** Import local `.ext4` / `.erofs` / `.gz` images via Android SAF, or browse & download directly from `djibril33445/OneLinux-S24` GitHub Releases with streaming decompression and `SHA-256` verification.
 - **Session controls (`user.env`):** Manage `/mnt/oneui` access (`ro` default, `rw` behind confirmation, or disabled), DE selection, refresh rate (`60`/`90`/`120 Hz`), GPU backend, CPU thermal cap, and lockscreen.
 - **Diagnostics:** Built-in status checker (`device.env`, `BUILD.stamp`, image `SHA-256`) and One UI log viewer (`takeover.log`, `session-inner.log`, `kwin.log`, `oneos-dex-session.log`, `gpu-choice.txt`, `system.fsck.log`).
 
@@ -58,12 +60,12 @@ See [app-linux/README.md](app-linux/README.md) for build and usage details.
 
 ---
 
-## Quick Start (Galaxy S25)
+## Quick Start (Galaxy S24, SM-S921B)
 
 ### Option A: Zero-PC Install via `app-linux` + GitHub Releases
-1. Install `oneos-linux-app-*.apk` from [GitHub Releases](https://github.com/crisazas/OneOS/releases) on your rooted Galaxy S25 (KernelSU / Magisk / APatch).
-2. Open **OneOS Linux** (`com.oneos.linux`), grant root access, and tap **Descargar imagen desde Releases / URL** → **Buscar en GitHub Releases (`crisazas/OneOS`)**.
-3. Pick `oneos-s25-plasma-mobile-*.ext4.gz`: the app **automatically** downloads, SHA-256 verifies, and installs both the **S25 runtime (`oneos-s25-stage-*.tar.gz`, ~20 MB)** and the **Plasma Mobile rootfs image** in-place — **zero PC, zero ADB**.
+1. Install `onelinux-s24-*.apk` from [GitHub Releases](https://github.com/djibril33445/OneLinux-S24/releases) on your rooted Galaxy S24 `SM-S921B` (KernelSU / Magisk / APatch).
+2. Open **OneLinux S24** (`com.onelinux.s24`), grant root access, and tap **Descargar imagen desde Releases / URL** → **Buscar en GitHub Releases (`djibril33445/OneLinux-S24`)**.
+3. Pick `oneos-s24-plasma-mobile-*.ext4.gz`: the app **automatically** downloads, SHA-256 verifies, and installs both the **S24 runtime (`oneos-s24-stage-*.tar.gz`, ~20 MB)** and the **Plasma Mobile rootfs image** in-place — **zero PC, zero ADB**.
 4. Tap **Iniciar Linux**! (Default user/PIN: `x400` / `0000`. Return to One UI anytime by holding **Volume Up + Volume Down for 3 seconds** or tapping **Volver a One UI**.)
 
 ### Option B: 100% Reproducible Build from Source
@@ -73,12 +75,12 @@ Requirements on an Ubuntu/Debian x86_64 host: `qemu-user-static`, `e2fsprogs`, `
 # 1. Validate device profiles
 sh linux/common/check-device.sh --all
 
-# 2. Build rootfs image (.ext4 + .ext4.gz), guest binaries, Turnip, VPU FFmpeg,
+# 2. Build rootfs image (.ext4 + .ext4.gz), guest binaries, RADV Xclipse (s24) or Turnip (s25), VPU FFmpeg (Qualcomm only),
 #    Android NDK host daemons, and native libcamera (writes verified BUILD.stamp files)
-sh linux/distros/plasma-mobile/build-all.sh --gzip
+sh linux/distros/plasma-mobile/build-all.sh --device s24 --ext4 --gzip
 
-# 3. Deploy to Galaxy S25 (in One UI, ADB + root)
-sh linux/common/deploy.sh --device s25 --distro plasma-mobile
+# 3. Deploy to the Galaxy S24 (in One UI, ADB + root)
+sh linux/common/deploy.sh --device s24 --distro plasma-mobile
 
 # 4. Launch Plasma Mobile (or launch directly from the OneOS Linux app)
 adb shell su -c 'ONEOS_RETURN_MODE=inplace sh /data/local/tmp/oneos/oneos_switch.sh'
@@ -95,7 +97,7 @@ adb shell su -c 'ONEOS_RETURN_MODE=inplace sh /data/local/tmp/oneos/return_to_on
 
 ```text
 .
-├── app-linux/     # Standalone One UI Android controller app (com.oneos.linux)
+├── app-linux/     # Standalone One UI Android controller app (com.onelinux.s24)
 ├── devices/       # Per-device hardware profiles (s25/, x400/) & stage overrides
 ├── linux/
 │   ├── common/    # deploy.sh, guest_prepare.sh, guest_start.sh, session-inner.sh,

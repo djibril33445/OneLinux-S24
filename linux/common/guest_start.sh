@@ -181,9 +181,24 @@ if [ "${ONEOS_GPU:-auto}" != zink ] && [ "${ONEOS_GPU:-auto}" != sw ] && [ "${GP
     say "Mesa Turnip KGSL bound at /opt/turnip (direct ${GPU_KGSL_DEV:-/dev/kgsl-3d0})"
 fi
 
+# Native RADV Xclipse stack (Samsung Exynos 2400 / Xclipse 940 = AMD RDNA 3): glibc libvulkan_radeon.so opening the DRM
+# render node directly (no Bionic, no libhybris, no KGSL). Zink provides OpenGL on top of it inside the guest.
+USE_RADV=0
+if [ "${ONEOS_GPU:-auto}" != zink ] && [ "${ONEOS_GPU:-auto}" != sw ] && [ "${ONEOS_GPU:-auto}" != turnip ] \
+   && { [ "${GPU_BACKEND:-}" = radv-xclipse ] || [ "${ONEOS_GPU:-auto}" = radv ]; } \
+   && [ -f "$LSTAGE/radv-xclipse/lib/libvulkan_radeon.so" ]; then
+    mkdir -p "$R/opt/radv-xclipse"
+    $BB mount --bind "$LSTAGE/radv-xclipse" "$R/opt/radv-xclipse"
+    : > "$R/tmp/linux-radv"
+    USE_RADV=1
+    say "RADV Xclipse bound at /opt/radv-xclipse (render node ${GPU_DRM_RENDER_DEV:-/dev/dri/renderD128}, scanout ${DISPLAY_DRM_DEV:-/dev/dri/card0})"
+elif [ "${GPU_BACKEND:-}" = radv-xclipse ] && [ "${ONEOS_GPU:-auto}" != zink ] && [ "${ONEOS_GPU:-auto}" != sw ]; then
+    say "!!! GPU_BACKEND=radv-xclipse but $LSTAGE/radv-xclipse/lib/libvulkan_radeon.so is missing: falling back (Venus/Zink or software)"
+fi
+
 # Native libhybris GPU stack (runs in our already-private mount namespace after --make-rprivate /)
 USE_HYBRIS=0
-if [ "$USE_TURNIP" = 0 ] && [ "${ONEOS_GPU:-auto}" != zink ] && [ "${ONEOS_GPU:-auto}" != sw ] && [ -f "$LSTAGE/hybris/lib/libEGL_libhybris.so.0" ]; then
+if [ "$USE_TURNIP" = 0 ] && [ "$USE_RADV" = 0 ] && [ "${ONEOS_GPU:-auto}" != zink ] && [ "${ONEOS_GPU:-auto}" != sw ] && [ "${ONEOS_GPU:-auto}" != sw ] && [ -f "$LSTAGE/hybris/lib/libEGL_libhybris.so.0" ]; then
     for d in system vendor apex odm; do
         [ -d "/$d" ] || continue
         mkdir -p "$R/$d"
@@ -381,14 +396,14 @@ else
     say "surfaceflinger $SF_PID up after $((n * 100)) ms"
 fi
 
-# Venus server (host side) — only needed when NOT using native Turnip or libhybris
-if [ "$USE_TURNIP" = 0 ] && [ "$USE_HYBRIS" = 0 ]; then
+# Venus server (host side) — only needed when NOT using native Turnip, RADV Xclipse or libhybris
+if [ "$USE_TURNIP" = 0 ] && [ "$USE_RADV" = 0 ] && [ "$USE_HYBRIS" = 0 ]; then
     VKR_DMA_HEAP_NODE=${ONEOS_DMA_HEAP:-${X400_DMA_HEAP:-/dev/dma_heap/system-uncached}} VKR_TRACE=${ONEOS_VKR_TRACE:-${X400_VKR_TRACE:-}} ANDROID_EMU_VK_LOADER_PATH=/system/lib64/libvulkan.so VIRGL_LOG_LEVEL=info \
         "$LSTAGE/x400vt" --venus --no-fork --multi-clients --socket-path="$R/tmp/.virgl_test" > "$D/logs/venus.log" 2>&1 &
     say "Venus server $!"
     sleep 1
 else
-    say "Venus server skipped (native GPU backend active: turnip=$USE_TURNIP hybris=$USE_HYBRIS)"
+    say "Venus server skipped (native GPU backend active: turnip=$USE_TURNIP radv-xclipse=$USE_RADV hybris=$USE_HYBRIS)"
 fi
 
 # Tune VM for 6 GB Linux desktop (reduce aggressive Android zram swap=130 and keep hot dentries/inodes in RAM)
@@ -410,6 +425,18 @@ done
 for bl in /sys/class/backlight/*/brightness; do
     [ -e "$bl" ] && grant_dev_node "$bl"
 done
+if [ "$USE_RADV" = 1 ]; then
+    # RADV Xclipse opens the DRM render node directly and allocates dma-bufs from the dma-heaps: scope them to root +
+    # the guest desktop UID (originals restored on exit). Each node only once, so restore_dev_nodes sees the true original.
+    _granted=" "
+    for _gn in ${GPU_GRANT_DEV:-} "${GPU_DRM_RENDER_DEV:-/dev/dri/renderD128}" "${DISPLAY_DRM_DEV:-/dev/dri/card0}" /dev/dri/* /dev/dma_heap/system /dev/dma_heap/system-uncached; do
+        [ -c "$_gn" ] || continue
+        case "$_granted" in *" $_gn "*) continue ;; esac
+        _granted="$_granted$_gn "
+        grant_dev_node "$_gn"
+    done
+    say "GPU device nodes granted to the desktop user:$_granted"
+fi
 if [ "${DISPLAY_BACKEND:-wlhost}" = drm ]; then
     _tdev=""
     if [ -n "${INPUT_TOUCH_NAME:-}" ]; then
@@ -427,7 +454,12 @@ fi
 
 # Lift One UI's leftover CPU and GPU frequency caps (SSRM often leaves cpufreq_max_limit and kgsl thermal_pwrlevel throttled)
 BIG_POLICY="${CPU_BIG_POLICY:-policy4}"
-GPU_DIR="${GPU_SYSFS_DIR:-/sys/class/kgsl/kgsl-3d0}"
+if [ ! -d "/sys/devices/system/cpu/cpufreq/$BIG_POLICY" ]; then
+    # Profile guessed the wrong prime-core policy name (differs per SoC): use the highest-numbered cpufreq policy.
+    _bp=$(ls -d /sys/devices/system/cpu/cpufreq/policy* 2>/dev/null | sed 's#.*/policy##' | sort -n | tail -n 1)
+    [ -n "$_bp" ] && { say "cpufreq $BIG_POLICY not found, using policy$_bp as big cluster"; BIG_POLICY="policy$_bp"; }
+fi
+GPU_DIR="${GPU_SYSFS_DIR-/sys/class/kgsl/kgsl-3d0}"
 if [ "${ONEOS_CPU_FULL:-${X400_CPU_FULL:-1}}" != 0 ]; then
     CFL=/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit
     old=$(cat $CFL 2>/dev/null)

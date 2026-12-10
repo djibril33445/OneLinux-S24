@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # OneOS Linux: shared guest session setup (sourced by linux/common/session-inner.sh).
 # Handles device/distro env, input auto-detection, desktop user, DE selection, GPU backend
-# probing (turnip/hybris/zink/sw), system D-Bus, systemd --user / dbus-daemon, PipeWire,
+# probing (radv-xclipse/turnip/hybris/zink/sw), system D-Bus, systemd --user / dbus-daemon, PipeWire,
 # and hardware group helpers.
 # shellcheck disable=SC2034,SC2154
 
@@ -177,6 +177,25 @@ turnip_env() {
   export MOZ_ENABLE_WAYLAND=1 MOZ_USE_XINPUT2=1 MOZ_DISABLE_RDD_SANDBOX=1
 }
 
+# Native RADV Xclipse (Samsung Exynos 2400 / Xclipse 940, AMD RDNA 3): glibc libvulkan_radeon.so staged at /opt/radv-xclipse
+# opens the DRM render node directly. KWin renders with native RADV Vulkan; GL clients (Xwayland, Firefox, Qt GL) use
+# Zink on top of it. No UBWC/TU_DEBUG knobs here: those are Qualcomm Turnip-only.
+radv_env() {
+  unset VK_LAYER_PATH VK_INSTANCE_LAYERS LD_LIBRARY_PATH LIBGL_DRIVERS_PATH __EGL_VENDOR_LIBRARY_FILENAMES GBM_BACKEND GBM_BACKENDS_PATH
+  unset HYBRIS_LIBGLESV1 HYBRIS_LIBGLESV2 LIBEGL LIBGLESV2 HYBRIS_LD_LIBRARY_PATH KWIN_PERSISTENT_VBO KWIN_NO_TIMER_QUERY KWIN_DISABLE_VULKAN QT_OPENGL
+  unset LIBGL_ALWAYS_SOFTWARE EGL_PLATFORM TU_DEBUG
+  export VK_DRIVER_FILES=${GPU_VK_ICD:-/opt/radv-xclipse/share/vulkan/icd.d/radeon_xclipse_icd.aarch64.json}
+  export VK_ICD_FILENAMES=$VK_DRIVER_FILES
+  export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink __GLX_VENDOR_LIBRARY_NAME=mesa
+  _radv_log=${ONEOS_RADV_LOG:-${GPU_RADV_LOG:-0}}
+  [ "$_radv_log" != 0 ] && export RADV_XCLIPSE_LOG=$_radv_log
+  # CPU-copy presentation (PutImage / wl_shm) for compositors without linux-dmabuf; auto = zero-copy dma-buf when possible
+  [ "${ONEOS_RADV_WSI:-${GPU_RADV_WSI:-auto}}" = sw ] && export MESA_VK_WSI_DEBUG=sw
+  # Keep KWin/QtQuick on native RADV Vulkan; plasmashell overrides to opengl (Zink -> RADV) to avoid per-window Vulkan slabs.
+  export QSG_RHI_BACKEND=${ONEOS_QSG_RHI_BACKEND:-vulkan}
+  export MOZ_ENABLE_WAYLAND=1 MOZ_USE_XINPUT2=1 MOZ_DISABLE_RDD_SANDBOX=1
+}
+
 sw_env() {
   unset VK_LAYER_PATH VK_INSTANCE_LAYERS LD_LIBRARY_PATH LIBGL_DRIVERS_PATH __EGL_VENDOR_LIBRARY_FILENAMES GBM_BACKEND GBM_BACKENDS_PATH __GLX_VENDOR_LIBRARY_NAME
   unset HYBRIS_LIBGLESV1 HYBRIS_LIBGLESV2 LIBEGL LIBGLESV2 HYBRIS_LD_LIBRARY_PATH KWIN_PERSISTENT_VBO KWIN_NO_TIMER_QUERY KWIN_DISABLE_VULKAN QT_OPENGL
@@ -187,10 +206,22 @@ GPU_USED=sw
 case "${ONEOS_GPU:-auto}" in
   sw) sw_env ;;
   turnip) turnip_env; GPU_USED=turnip ;;
+  radv|radv-xclipse) radv_env; GPU_USED=radv ;;
   hybris) hybris_env; GPU_USED=hybris ;;
   zink) zink_env; GPU_USED=zink ;;
   *)
-    if [ -e /tmp/linux-turnip ] && [ -f /opt/turnip/lib/libvulkan_freedreno.so ]; then
+    if [ -e /tmp/linux-radv ] && [ -f /opt/radv-xclipse/lib/libvulkan_radeon.so ]; then
+      radv_env
+      if as_user timeout 20 vulkaninfo --summary > /tmp/vkprobe.log 2>&1 && grep -q -i -E 'radv|xclipse|amd radeon' /tmp/vkprobe.log; then
+        GPU_USED=radv
+      else
+        echo "oneos-linux: RADV Xclipse probe failed (see /tmp/vkprobe.log), trying the next GPU backend" >> /tmp/gpu-choice.txt
+        # undo radv_env so the Venus/Zink or software fallbacks start from the pre-probe Vulkan/Mesa environment
+        export VK_DRIVER_FILES=${VICD:-/usr/share/vulkan/icd.d/virtio_icd.json}
+        unset VK_ICD_FILENAMES MESA_VK_WSI_DEBUG RADV_XCLIPSE_LOG MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER __GLX_VENDOR_LIBRARY_NAME QSG_RHI_BACKEND
+      fi
+    fi
+    if [ "$GPU_USED" = sw ] && [ -e /tmp/linux-turnip ] && [ -f /opt/turnip/lib/libvulkan_freedreno.so ]; then
       turnip_env
       if as_user timeout 10 vulkaninfo --summary > /tmp/vkprobe.log 2>&1 && grep -q -i 'turnip' /tmp/vkprobe.log; then
         GPU_USED=turnip
@@ -217,6 +248,25 @@ case "${ONEOS_GPU:-auto}" in
 esac
 
 echo "oneos-linux: desktop GPU = $GPU_USED (distro=${ONEOS_DISTRO:-unknown}, icd=$VK_DRIVER_FILES)" > /tmp/gpu-choice.txt
+if [ "$GPU_USED" = radv ]; then
+  # Where the render node lives decides KWin's DRM device list: RADV Xclipse (render) + exynos DPU (scanout) may be two cards.
+  KWIN_DRM_LIST=${DISPLAY_DRM_DEV:-/dev/dri/card0}
+  _rb=${GPU_DRM_RENDER_DEV:-/dev/dri/renderD128}; _rb=${_rb##*/}
+  _gc=""
+  for _c in /sys/class/drm/$_rb/device/drm/card*; do
+    [ -d "$_c" ] && { _gc=/dev/dri/${_c##*/}; break; }
+  done
+  if [ -n "$_gc" ] && [ -c "$_gc" ] && [ "$_gc" != "${DISPLAY_DRM_DEV:-/dev/dri/card0}" ]; then
+    KWIN_DRM_LIST="$_gc:${DISPLAY_DRM_DEV:-/dev/dri/card0}"
+  fi
+  export KWIN_DRM_LIST
+  for _gn in /dev/dri/* /dev/dma_heap/system /dev/dma_heap/system-uncached; do grant_guest_dev "$_gn"; done
+  echo "oneos-linux: RADV Xclipse render node ${GPU_DRM_RENDER_DEV:-/dev/dri/renderD128}, KWin DRM devices $KWIN_DRM_LIST" >> /tmp/gpu-choice.txt
+  # DRM connector sanity (profile names DSI-1 / DP-1): log the real connectors so a mismatch is obvious in /tmp/gpu-choice.txt
+  echo "oneos-linux: DRM connectors: $(ls /sys/class/drm 2>/dev/null | grep -E '^card[0-9]+-' | tr '\n' ' ')" >> /tmp/gpu-choice.txt
+  [ -e "/sys/class/drm/card0-${DISPLAY_DRM_OUTPUT:-DSI-1}" ] || echo "oneos-linux: WARNING: configured internal connector ${DISPLAY_DRM_OUTPUT:-DSI-1} not found on card0 (fix DISPLAY_DRM_OUTPUT)" >> /tmp/gpu-choice.txt
+  { echo "== vulkan dma-buf extensions"; as_user timeout 40 vulkaninfo 2>/dev/null | grep -o -E 'VK_(KHR_external_memory_fd|EXT_external_memory_dma_buf|EXT_queue_family_foreign|EXT_image_drm_format_modifier|KHR_external_semaphore_fd)' | sort -u; echo "== end"; } >> /tmp/gpu-choice.txt
+fi
 if [ "$GPU_USED" = zink ]; then
   as_user timeout 40 vulkaninfo > /tmp/vulkaninfo.log 2>&1
   { echo "== vulkan dma-buf extensions"; grep -o -E 'VK_(KHR_external_memory_fd|EXT_external_memory_dma_buf|EXT_queue_family_foreign|EXT_image_drm_format_modifier|KHR_external_semaphore_fd)' /tmp/vulkaninfo.log | sort -u; echo "== end"; } >> /tmp/gpu-choice.txt

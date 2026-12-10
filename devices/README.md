@@ -1,5 +1,7 @@
 # Multi-Device Profiles (`devices/`)
 
+Supported profiles: `s24` (Galaxy S24 SM-S921B, Exynos 2400, RADV Xclipse + Zink), `s25` (Snapdragon, Turnip), `x400`.
+
 Each supported Android device lives in `devices/<device_id>/` and declares its hardware-specific parameters in `device.env` plus any SoC/device-specific groups (such as `radio/`, `sensors/`, or `overlays/`).
 
 All distro-agnostic runtime scripts, modular session launchers, display bridge, Turnip/VPU/libhybris stacks, shared hardware services, and distro rootfs builders live under `linux/`.
@@ -15,6 +17,7 @@ linux/
 ├── display/     # wlhost, jni, X400Display, capture, inputd
 ├── hw/          # Android AIDL hardware bridge (oneos_hw, oneos-hwd, pam_oneos.so)
 ├── turnip/      # Native Mesa Turnip KGSL Vulkan driver build (Qualcomm Adreno)
+├── radv-xclipse/ # Stages the vendored RADV Xclipse glibc Vulkan driver (third_party/radv-xclipse) for Exynos 2400 / Xclipse 940
 ├── vpu/         # Qualcomm msm_vidc V4L2-M2M shim & FFmpeg DRM_PRIME patches
 ├── hybris/      # libhybris build & patches (shared, configured per GPU backend)
 ├── services/    # audio, camera, input, sensors, shortcuts, user, apps
@@ -36,7 +39,7 @@ devices/
 
 ## On-Device Staging Contract (App-Ready)
 
-`linux/common/deploy.sh` and the standalone Android app (`app-linux/`, `com.oneos.linux`) stage the active profile into `/data/local/tmp/oneos/`:
+`linux/common/deploy.sh` and the standalone Android app (`app-linux/`, `com.onelinux.s24`) stage the active profile into `/data/local/tmp/oneos/`:
 
 - `/data/local/tmp/oneos/guest_prepare.sh`
 - `/data/local/tmp/oneos/guest_start.sh`

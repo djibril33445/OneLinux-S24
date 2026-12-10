@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # OneOS Linux: validates device.env profiles (required keys, enums, numeric ranges, staged script syntax).
 # Usage:
-#   sh linux/common/check-device.sh devices/s25/device.env
+#   sh linux/common/check-device.sh devices/s24/device.env
+#   sh linux/common/check-device.sh --device s24
 #   sh linux/common/check-device.sh --all
 set -eu
 
@@ -42,6 +43,7 @@ validate_one() {
               DISPLAY_WIDTH DISPLAY_HEIGHT DISPLAY_HZ DISPLAY_ROTATION \
               DISPLAY_SCALE_PLASMA DISPLAY_SCALE_OMARCHY DISPLAY_SCALE_COSMIC \
               GPU_BACKEND GPU_KGSL_DEV GPU_VK_ICD GPU_EGL_LIB GPU_GLESV2_LIB \
+              GPU_DRM_RENDER_DEV GPU_GRANT_DEV GPU_RADV_LOG GPU_RADV_WSI VPU_BACKEND CELLULAR_BACKEND \
               HAS_PEN THERMAL_CAP_C THERMAL_STEP_FREQ
 
         sh -n "$env_file"
@@ -66,8 +68,8 @@ validate_one() {
         esac
 
         case "${GPU_BACKEND:-}" in
-            turnip|hybris|hybris-mali|hybris-adreno|zink|sw) ;;
-            *) fail "invalid GPU_BACKEND='${GPU_BACKEND:-}' (expected turnip|hybris|hybris-mali|hybris-adreno|zink|sw)" ;;
+            turnip|radv-xclipse|hybris|hybris-mali|hybris-adreno|zink|sw) ;;
+            *) fail "invalid GPU_BACKEND='${GPU_BACKEND:-}' (expected turnip|radv-xclipse|hybris|hybris-mali|hybris-adreno|zink|sw)" ;;
         esac
 
         is_pos_int "${DISPLAY_WIDTH:-}"  || fail "DISPLAY_WIDTH must be a positive integer (got '${DISPLAY_WIDTH:-}')"
@@ -110,6 +112,34 @@ validate_one() {
             [ -n "${GPU_VK_ICD:-}" ]   || fail "GPU_BACKEND=turnip requires GPU_VK_ICD"
         fi
 
+        # RADV Xclipse (Samsung Exynos 2400 / Xclipse 940): needs the DRM render node and the staged ICD path,
+        # and must never be combined with Qualcomm-only knobs (kgsl).
+        if [ "${GPU_BACKEND:-}" = radv-xclipse ]; then
+            [ -n "${GPU_DRM_RENDER_DEV:-}" ] || fail "GPU_BACKEND=radv-xclipse requires GPU_DRM_RENDER_DEV (e.g. /dev/dri/renderD128)"
+            [ -n "${GPU_VK_ICD:-}" ]         || fail "GPU_BACKEND=radv-xclipse requires GPU_VK_ICD (/opt/radv-xclipse/share/vulkan/icd.d/*.json)"
+            case "${GPU_VK_ICD:-}" in
+                /opt/radv-xclipse/*.json|/opt/radv-xclipse/*/*.json|/opt/radv-xclipse/*/*/*.json|/opt/radv-xclipse/*/*/*/*.json) ;;
+                *) fail "GPU_VK_ICD must live under /opt/radv-xclipse/ for radv-xclipse (got '${GPU_VK_ICD:-}')" ;;
+            esac
+            case "${GPU_DRM_RENDER_DEV:-}" in
+                /dev/dri/renderD[0-9]*) ;;
+                *) fail "GPU_DRM_RENDER_DEV must be a /dev/dri/renderD<N> node (got '${GPU_DRM_RENDER_DEV:-}')" ;;
+            esac
+            [ -z "${GPU_KGSL_DEV:-}" ] || fail "GPU_KGSL_DEV is Qualcomm-only and must not be set with GPU_BACKEND=radv-xclipse"
+        fi
+        if [ -n "${GPU_RADV_LOG:-}" ]; then
+            case "$GPU_RADV_LOG" in 0|1|2) ;; *) fail "GPU_RADV_LOG must be 0, 1 or 2 (got '$GPU_RADV_LOG')" ;; esac
+        fi
+        if [ -n "${GPU_RADV_WSI:-}" ]; then
+            case "$GPU_RADV_WSI" in auto|sw) ;; *) fail "GPU_RADV_WSI must be auto or sw (got '$GPU_RADV_WSI')" ;; esac
+        fi
+        if [ -n "${VPU_BACKEND:-}" ]; then
+            case "$VPU_BACKEND" in msm-vidc|none) ;; *) fail "VPU_BACKEND must be msm-vidc or none (got '$VPU_BACKEND')" ;; esac
+        fi
+        if [ -n "${CELLULAR_BACKEND:-}" ]; then
+            case "$CELLULAR_BACKEND" in qcom-ril|none) ;; *) fail "CELLULAR_BACKEND must be qcom-ril or none (got '$CELLULAR_BACKEND')" ;; esac
+        fi
+
         # Validate syntax of any shell scripts staged under this device profile
         for s in "$dev_dir"/*/stage/*; do
             [ -f "$s" ] || continue
@@ -124,6 +154,20 @@ validate_one() {
         echo "OK: $env_file (${DEVICE_ID}: ${DISPLAY_BACKEND}, ${GPU_BACKEND}, ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}@${DISPLAY_HZ})"
     )
 }
+
+# --device <id> / --device=<id>: validate devices/<id>/device.env (same ids accepted by deploy.sh / build-all.sh)
+if [ "${1:-}" = "--device" ] || case "${1:-}" in --device=*) true ;; *) false ;; esac; then
+    case "$1" in
+        --device=*) dev_arg=${1#--device=} ;;
+        *) dev_arg=${2:-} ;;
+    esac
+    [ -n "$dev_arg" ] || { echo "usage: $0 --device <id>" >&2; exit 2; }
+    case "$dev_arg" in
+        *[!A-Za-z0-9_-]*|'') echo "FAIL: invalid device id '$dev_arg'" >&2; exit 2 ;;
+    esac
+    validate_one "$ROOT/devices/$dev_arg/device.env"
+    exit $?
+fi
 
 if [ $# -eq 0 ] || [ "${1:-}" = "--all" ]; then
     rc=0
