@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material 3 Expressive tonal palette — sage green with emerald #2FBF66. LIGHT (default). Dark: values-night/colors.xml -->
+<resources>
+    <color name="ol_primary">#2FBF66</color>
+    <color name="ol_on_primary">#0A2414</color>
+    <color name="ol_primary_container">#B7EFC9</color>
+    <color name="ol_on_primary_container">#0A2414</color>
+    <color name="ol_secondary_container">#CFE0C6</color>
+    <color name="ol_on_secondary_container">#161A14</color>
+    <color name="ol_surface">#EFF4EA</color>
+    <color name="ol_surface_container">#DCE8D4</color>
+    <color name="ol_surface_container_high">#E5EFE0</color>
+    <color name="ol_on_surface">#161A14</color>
+    <color name="ol_on_surface_variant">#434D3E</color>
+    <color name="ol_outline">#73806E</color>
+    <color name="ol_scrim">#66000000</color>
+    <color name="ol_wave_track">#B9CDB0</color>
+
+    <!-- Semantic status colors (kept, tuned for contrast on the sage surfaces) -->
+    <color name="status_ok">#1E8E4A</color>
+    <color name="status_warn">#B35900</color>
+    <color name="status_error">#BA1A1A</color>
+
+    <color name="launcher_bg">#161A14</color>
+    <color name="launcher_accent">#2FBF66</color>
+</resources>

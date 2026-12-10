@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<dev.oneuiproject.oneui.layout.ToolbarLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/toolbar_layout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:expandable="true"
+    app:expanded="true"
+    app:title="@string/app_name">
+
+    <FrameLayout
+        android:id="@+id/fragment_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:id="@+id/launch_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/ol_surface"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/page_margin"
+        android:paddingTop="8dp"
+        android:paddingBottom="14dp"
+        app:layout_location="footer">
+
+        <!-- Operation card: wavy progress (#2FBF66) + status, only visible while busy -->
+        <LinearLayout
+            android:id="@+id/operation_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_status_card"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/operation_status"
+                style="@style/TextAppearance.Expressive.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <com.onelinux.s24.ui.expressive.WavyProgressView
+                android:id="@+id/operation_progress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- Floating toolbar: detached pill with a connected button group (theme | refresh | logs) -->
+            <LinearLayout
+                android:id="@+id/floating_toolbar"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/toolbar_height"
+                android:background="@drawable/bg_toolbar_pill"
+                android:elevation="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp">
+
+                <LinearLayout
+                    android:id="@+id/toolbar_group"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <ImageButton
+                        android:id="@+id/btn_theme_toggle"
+                        style="@style/Widget.Expressive.IconSegment"
+                        android:contentDescription="@string/cd_toggle_theme" />
+
+                    <ImageButton
+                        android:id="@+id/btn_toolbar_refresh"
+                        style="@style/Widget.Expressive.IconSegment"
+                        android:contentDescription="@string/cd_refresh"
+                        android:src="@drawable/ic_refresh" />
+
+                    <ImageButton
+                        android:id="@+id/btn_toolbar_logs"
+                        style="@style/Widget.Expressive.IconSegment"
+                        android:contentDescription="@string/cd_logs"
+                        android:src="@drawable/ic_logs" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Extended FAB, emerald #2FBF66 -->
+            <Button
+                android:id="@+id/btn_launch_linux"
+                style="@style/Widget.Expressive.Fab"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:drawableStart="@drawable/ic_rocket"
+                android:drawablePadding="10dp"
+                android:enabled="false"
+                android:text="@string/btn_launch_linux" />
+        </LinearLayout>
+    </LinearLayout>
+
+</dev.oneuiproject.oneui.layout.ToolbarLayout>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 Expressive (sage + emerald #2FBF66, Google Sans Flex), light by default, dark via values-night
+         and the in-app Sun/Moon toggle (ThemeController -> AppCompatDelegate night mode). -->
+    <style name="Theme.OneOSLinux" parent="OneUITheme">
+        <item name="android:windowActivityTransitions">true</item>
+        <item name="android:windowContentTransitions">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLightStatusBar">@bool/ui_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/ui_light_bars</item>
+
+        <item name="android:colorBackground">@color/ol_surface</item>
+        <item name="android:windowBackground">@color/ol_surface</item>
+        <item name="colorPrimary">@color/ol_primary</item>
+        <item name="colorAccent">@color/ol_primary</item>
+        <item name="android:colorAccent">@color/ol_primary</item>
+        <item name="android:textColorPrimary">@color/ol_on_surface</item>
+        <item name="android:textColorSecondary">@color/ol_on_surface_variant</item>
+        <item name="android:textColorHint">@color/ol_outline</item>
+
+        <!-- Google Sans Flex everywhere (falls back to the system sans-serif if the font fails to load) -->
+        <item name="android:fontFamily">@font/google_sans_flex</item>
+    </style>
+</resources>

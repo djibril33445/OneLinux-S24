@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Expressive shape scale -->
+    <dimen name="shape_tile">20dp</dimen>
+    <dimen name="shape_card">28dp</dimen>
+    <dimen name="shape_card_large">32dp</dimen>
+    <dimen name="shape_pill">9999dp</dimen>
+    <dimen name="shape_segment_inner">6dp</dimen>
+    <dimen name="page_margin">12dp</dimen>
+    <dimen name="tile_gap">4dp</dimen>
+    <dimen name="fab_height">64dp</dimen>
+    <dimen name="toolbar_height">64dp</dimen>
+    <dimen name="icon_button">48dp</dimen>
+</resources>
