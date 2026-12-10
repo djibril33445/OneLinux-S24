@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# OneLinux S24: builds and publishes, on every v* tag (or manual run), to https://github.com/djibril33445/OneLinux-S24/releases
+# OneLinux S24: builds and publishes, on every v* tag (or manual run), to https://github.com
 #   - onelinux-s24-<tag>.apk                       app-linux (com.onelinux.s24)
 #   - oneos-s24-stage-<tag>.tar.gz                 runtime stage (scripts, device.env s24, RADV Xclipse, host/guest binaries)
 #   - oneos-s24-plasma-mobile-<tag>.ext4.gz        KDE Plasma Mobile rootfs image (Arch Linux ARM aarch64)
@@ -41,7 +41,9 @@ jobs:
 
       - name: Unit tests
         working-directory: app-linux
-        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build APK (release signed if secrets exist, otherwise debug-signed)
         working-directory: app-linux
@@ -77,6 +79,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fix script permissions
+        run: find linux -name "*.sh" -exec chmod +x {} +
 
       - name: Free disk space (rootfs + ext4 image + gzip need ~25 GB)
         run: |
